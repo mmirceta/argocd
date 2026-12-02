@@ -1,0 +1,48 @@
+# whoami on aks-dev-training, installed from our own Helm repo
+# (mmirceta/helm-charts, published to GitHub Pages by chart-releaser).
+# Unlike nginx (plain YAML in dev/nginx/), there is no dev/whoami/ folder:
+# the manifests come from the chart, and only the values live here.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: whoami
+  namespace: argocd
+  # Deleting this Application also deletes the whoami objects (cascade).
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://mmirceta.github.io/helm-charts
+    chart: whoami
+    # Pinned chart version; bump it here to roll out a new chart release.
+    targetRevision: 0.1.0
+    helm:
+      releaseName: whoami
+      valuesObject:
+        # Small on purpose: the applications node is nearly full (chart
+        # defaults are already 5m/16Mi).
+        nodeSelector:
+          kubernetes.azure.com/agentpool: applications
+        # Shared Gateway (NGINX Gateway Fabric). external-dns publishes
+        # whoami.mapko.dev from the hostname; the *.mapko.dev wildcard
+        # certificate covers HTTPS.
+        httpRoute:
+          enabled: true
+          parentRefs:
+            - name: gateway
+              namespace: nginx-gateway
+          hostnames:
+            - whoami.mapko.dev
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: whoami
+  syncPolicy:
+    # Same behaviour as Flux: objects removed from git are deleted, manual
+    # changes in the cluster are reverted.
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      # The chart has no Namespace object.
+      - CreateNamespace=true

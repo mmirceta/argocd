@@ -27,7 +27,7 @@ root (Terraform) ─► bootstrap/ ─┬─► dev-apps  ─► dev/*.yaml  ─
 |---|---|
 | `bootstrap/` | `dev-apps`, `prod-apps` |
 | `dev/` | aks-dev-training: `nginx`, `external-dns` (app of apps), `whoami` (standalone) |
-| `prod/` | aks-prod-training |
+| `prod/` | aks-prod-training: `prod-nginx` |
 
 Every Application object lives in the `argocd` namespace on the hub, also
 the prod ones, so their names must be unique across environments: prod

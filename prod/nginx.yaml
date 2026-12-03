@@ -1,0 +1,31 @@
+# nginx on aks-prod-training, taken over from Terraform
+# (devops-training-project landing-zone/k8s/prod/01-nginx). The prod-apps
+# Application (bootstrap/prod.yaml) syncs this folder's top-level files;
+# this Application applies every YAML file in prod/nginx/ to the prod
+# cluster. Same manifests as dev/nginx/ except: no HTTPRoute (prod Gateway
+# has no routes) and the upstream nginx image.
+#
+# Lives in the argocd namespace on the hub (dev) like every Application,
+# hence the prod- prefix: dev already has an Application named nginx.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: prod-nginx
+  namespace: argocd
+  # Deleting this Application also deletes the nginx objects on prod (cascade).
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/mmirceta/argocd
+    targetRevision: main
+    path: prod/nginx
+  destination:
+    # Registered by Terraform (dev 08-argocd remote_clusters).
+    name: aks-prod-training
+    namespace: nginx
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

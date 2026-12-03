@@ -1,0 +1,50 @@
+# external-dns on aks-dev-training, taken over from Terraform
+# (devops-training-project, landing-zone/k8s/dev/06-external-dns).
+# Terraform still owns the external-dns namespace and the
+# cloudflare-api-token Secret (the token comes from a GitHub secret);
+# Argo CD only installs the chart. releaseName and values match the old
+# helm_release, so Argo CD adopts the running objects instead of
+# recreating them.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: external-dns
+  namespace: argocd
+  # Deleting this Application also deletes the chart's objects (cascade).
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://kubernetes-sigs.github.io/external-dns
+    chart: external-dns
+    targetRevision: 1.23.0
+    helm:
+      releaseName: external-dns
+      valuesObject:
+        provider:
+          name: cloudflare
+        # Every spec.hostnames entry of an HTTPRoute becomes a record
+        # pointing at its Gateway's address, plus an ownership TXT record.
+        sources:
+          - gateway-httproute
+        domainFilters:
+          - mapko.dev
+        # sync also deletes records whose HTTPRoute is gone (only records
+        # whose TXT owner is aks-dev-training).
+        policy: sync
+        registry: txt
+        txtOwnerId: aks-dev-training
+        env:
+          - name: CF_API_TOKEN
+            valueFrom:
+              secretKeyRef:
+                name: cloudflare-api-token # created by Terraform
+                key: api-token
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: external-dns
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

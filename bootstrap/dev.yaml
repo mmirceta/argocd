@@ -1,0 +1,34 @@
+# App of apps for dev. The root Application (Terraform,
+# devops-training-project landing-zone/k8s/dev/08-argocd) syncs bootstrap/;
+# this Application then syncs the top-level files of dev/, which are the
+# Application objects for aks-dev-training (the cluster Argo CD runs on).
+#
+# Its own destination is always the hub (in-cluster, argocd namespace):
+# Application objects live where Argo CD runs, whatever cluster their apps
+# deploy to.
+#
+# No resources-finalizer on purpose: deleting this Application leaves the
+# dev Applications (and their apps) running instead of cascading through
+# the whole environment.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: dev-apps
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/mmirceta/argocd
+    targetRevision: main
+    path: dev
+    # Top-level files only: dev/<app>/ folders are read by each app's own
+    # Application, never by this one.
+    directory:
+      recurse: false
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

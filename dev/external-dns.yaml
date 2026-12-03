@@ -10,6 +10,11 @@ kind: Application
 metadata:
   name: external-dns
   namespace: argocd
+  annotations:
+    # Temporary, for the move of the root app from dev/ to bootstrap/: the
+    # root app must not prune this Application (its finalizer would delete
+    # the app) before dev-apps adopts it. Remove after the move.
+    argocd.argoproj.io/sync-options: Prune=false
   # Deleting this Application also deletes the chart's objects (cascade).
   finalizers:
     - resources-finalizer.argocd.argoproj.io

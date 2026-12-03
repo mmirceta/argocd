@@ -8,26 +8,41 @@ Flux ([mmirceta/fluxcd](https://github.com/mmirceta/fluxcd)). Infrastructure
 Argo CD and Flux must never manage the same objects. On dev, Argo CD owns
 **nginx**; Flux owns apache and Headlamp.
 
-## Layout (app of apps per environment)
+## Layout (hub and spoke, app of apps per environment)
+
+One Argo CD, on aks-dev-training (the hub), deploys to both clusters.
 
 ```
-<env>/<app>.yaml        Argo CD Application for one app (read by the root app)
+bootstrap/<env>.yaml    App of apps for one environment (read by the root app)
+<env>/<app>.yaml        Argo CD Application for one app (read by <env>-apps)
 <env>/<app>/            That app's manifests (read only by its Application)
+```
+
+```
+root (Terraform) ─► bootstrap/ ─┬─► dev-apps  ─► dev/*.yaml  ─► nginx, external-dns   (aks-dev-training)
+                                └─► prod-apps ─► prod/*.yaml ─► prod-nginx           (aks-prod-training)
 ```
 
 | Folder | Status |
 |---|---|
-| `dev/` | aks-dev-training: `nginx` (app of apps), `whoami` (standalone) |
-| `prod/` | Placeholder, no Argo CD on prod yet |
+| `bootstrap/` | `dev-apps`, `prod-apps` |
+| `dev/` | aks-dev-training: `nginx`, `external-dns` (app of apps), `whoami` (standalone) |
+| `prod/` | aks-prod-training |
+
+Every Application object lives in the `argocd` namespace on the hub, also
+the prod ones, so their names must be unique across environments: prod
+apps are named `prod-<app>` and set `destination.name: aks-prod-training`.
+The `<env>-apps` Applications themselves always target the hub
+(`in-cluster`), because what they create are Application objects.
 
 Every environment is self-contained: no shared base, an app is copied into
-`prod/` when prod gets it. Terraform creates one root Application per
-cluster that syncs the **top-level files** of `<env>/` (not recursive), so
-the manifest folders next to them are never applied by the root app.
+`prod/` when prod gets it. Each level syncs only the **top-level files** of
+its folder (not recursive), so the manifest folders next to them are never
+applied by the app of apps.
 
 Add an app: create `<env>/<app>/` (plain YAML; every file in it is applied)
 and `<env>/<app>.yaml` (copy `dev/nginx.yaml`, change name, path and
-namespace). Remove an app: delete `<env>/<app>.yaml`; the root app prunes
+namespace). Remove an app: delete `<env>/<app>.yaml`; `<env>-apps` prunes
 the Application and its finalizer deletes the app's objects.
 
 **Standalone example: whoami.** `dev/whoami/` has manifests but there is
@@ -45,9 +60,10 @@ with its own sync status, history and rollback in the UI.
 
 ## Clusters
 
-| Cluster | Root path | UI |
+| Cluster | Role | Registered by |
 |---|---|---|
-| aks-dev-training | `dev` | https://argo.mapko.dev |
+| aks-dev-training | hub, runs Argo CD, https://argo.mapko.dev | built in (`in-cluster`) |
+| aks-prod-training | spoke | Terraform: ServiceAccount `argocd-manager` on prod + cluster Secret in `argocd` on dev |
 
 Initial admin password (dev AKS API is private, so run it via AKS):
 

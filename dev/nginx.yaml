@@ -1,5 +1,5 @@
 # nginx on aks-dev-training, taken over from Flux (mmirceta/fluxcd). The
-# root Application (Terraform, landing-zone/k8s/dev/08-argocd) syncs this
+# dev-apps Application (bootstrap/dev.yaml) syncs this
 # folder's top-level files; this Application then applies every YAML file
 # in dev/nginx/ (plain directory, no Kustomize). The files carry no
 # namespace: Argo CD puts them into destination.namespace.
@@ -8,6 +8,11 @@ kind: Application
 metadata:
   name: nginx
   namespace: argocd
+  annotations:
+    # Temporary, for the move of the root app from dev/ to bootstrap/: the
+    # root app must not prune this Application (its finalizer would delete
+    # the app) before dev-apps adopts it. Remove after the move.
+    argocd.argoproj.io/sync-options: Prune=false
   # Deleting this Application also deletes the nginx objects (cascade).
   finalizers:
     - resources-finalizer.argocd.argoproj.io

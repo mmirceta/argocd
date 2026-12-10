@@ -12,6 +12,12 @@ kind: Application
 metadata:
   name: prod-nginx
   namespace: argocd
+  annotations:
+    # Temporary, for the move to the nginx ApplicationSet
+    # (bootstrap/nginx-appset.yaml): prod-apps must not prune this Application
+    # (its finalizer would delete the app) when this file is deleted and
+    # before the ApplicationSet adopts it. Goes away with this file.
+    argocd.argoproj.io/sync-options: Prune=false
   # Deleting this Application also deletes the nginx objects on prod (cascade).
   finalizers:
     - resources-finalizer.argocd.argoproj.io

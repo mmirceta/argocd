@@ -1,0 +1,62 @@
+# One ApplicationSet for nginx on both clusters, instead of a hand-written
+# Application per environment (dev/nginx.yaml, prod/nginx.yaml were the same
+# file with a different name, path and cluster). The root Application
+# (Terraform, devops-training-project landing-zone/k8s/dev/08-argocd) syncs
+# bootstrap/, so it creates this ApplicationSet next to dev-apps and
+# prod-apps; the ApplicationSet controller then generates one Application
+# per list element.
+#
+# It lives in bootstrap/ and not in dev/ or prod/ because it spans both
+# environments. The manifests stay per environment: dev/nginx/, prod/nginx/.
+#
+# The generated names are the same as the old hand-written Applications
+# (nginx, prod-nginx), so the controller adopted the running Applications
+# instead of creating new ones; a different name would have meant a new
+# Application plus a cascade delete of the old one.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: nginx
+  namespace: argocd
+spec:
+  goTemplate: true
+  # A typo in a template key fails the ApplicationSet instead of rendering
+  # an empty string.
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - list:
+        elements:
+          - appName: nginx
+            env: dev
+            cluster: in-cluster # the hub, aks-dev-training
+          - appName: prod-nginx
+            env: prod
+            cluster: aks-prod-training # registered by Terraform (dev 08-argocd remote_clusters)
+  syncPolicy:
+    # Deleting this ApplicationSet, or removing an element above, deletes the
+    # generated Application but leaves nginx running on the cluster (the
+    # controller strips the finalizer first). To really remove nginx from a
+    # cluster, delete its Application in the UI with cascade.
+    preserveResourcesOnDeletion: true
+  template:
+    metadata:
+      name: '{{ .appName }}'
+      # Deleting the Application by hand (UI/CLI) still deletes the nginx
+      # objects (cascade), as before.
+      finalizers:
+        - resources-finalizer.argocd.argoproj.io
+    spec:
+      project: default
+      source:
+        repoURL: https://github.com/mmirceta/argocd
+        targetRevision: main
+        path: '{{ .env }}/nginx'
+      destination:
+        name: '{{ .cluster }}'
+        namespace: nginx
+      syncPolicy:
+        # Objects removed from git are deleted, manual changes in the cluster
+        # are reverted.
+        automated:
+          prune: true
+          selfHeal: true

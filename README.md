@@ -8,26 +8,29 @@ Flux ([mmirceta/fluxcd](https://github.com/mmirceta/fluxcd)). Infrastructure
 Argo CD and Flux must never manage the same objects. On dev, Argo CD owns
 **nginx**; Flux owns apache and Headlamp.
 
-## Layout (hub and spoke, app of apps per environment)
+## Layout (hub and spoke: app of apps per environment + ApplicationSets)
 
 One Argo CD, on aks-dev-training (the hub), deploys to both clusters.
 
 ```
 bootstrap/<env>.yaml    App of apps for one environment (read by the root app)
+bootstrap/<app>-appset.yaml  ApplicationSet for an app on several clusters (read by the root app)
 <env>/<app>.yaml        Argo CD Application for one app (read by <env>-apps)
 <env>/<app>/            That app's manifests (read only by its Application)
 ```
 
 ```
-root (Terraform) ─► bootstrap/ ─┬─► dev-apps  ─► dev/*.yaml  ─► nginx, external-dns   (aks-dev-training)
-                                └─► prod-apps ─► prod/*.yaml ─► prod-nginx           (aks-prod-training)
+root (Terraform) ─► bootstrap/ ─┬─► dev-apps  ─► dev/*.yaml  ─► external-dns         (aks-dev-training)
+                                ├─► prod-apps ─► prod/*.yaml ─► (none yet)           (aks-prod-training)
+                                └─► nginx (ApplicationSet) ─┬─► nginx       ─► dev/nginx/   (aks-dev-training)
+                                                            └─► prod-nginx  ─► prod/nginx/  (aks-prod-training)
 ```
 
 | Folder | Status |
 |---|---|
-| `bootstrap/` | `dev-apps`, `prod-apps` |
-| `dev/` | aks-dev-training: `nginx`, `external-dns` (app of apps), `whoami` (standalone) |
-| `prod/` | aks-prod-training: `prod-nginx` |
+| `bootstrap/` | `dev-apps`, `prod-apps` (app of apps), `nginx` (ApplicationSet) |
+| `dev/` | aks-dev-training: `external-dns` (app of apps), `nginx/` manifests (ApplicationSet), `whoami` (standalone) |
+| `prod/` | aks-prod-training: `prod/nginx/` manifests (ApplicationSet) |
 
 Every Application object lives in the `argocd` namespace on the hub, also
 the prod ones, so their names must be unique across environments: prod
@@ -41,9 +44,24 @@ its folder (not recursive), so the manifest folders next to them are never
 applied by the app of apps.
 
 Add an app: create `<env>/<app>/` (plain YAML; every file in it is applied)
-and `<env>/<app>.yaml` (copy `dev/nginx.yaml`, change name, path and
-namespace). Remove an app: delete `<env>/<app>.yaml`; `<env>-apps` prunes
-the Application and its finalizer deletes the app's objects.
+and `<env>/<app>.yaml` (an Application like `dev/external-dns.yaml`, with
+`source.path: <env>/<app>` instead of a chart). Remove an app: delete
+`<env>/<app>.yaml`; `<env>-apps` prunes the Application and its finalizer
+deletes the app's objects.
+
+**ApplicationSet: nginx.** Where an app runs on both clusters, one
+`bootstrap/<app>-appset.yaml` replaces the per-environment
+`<env>/<app>.yaml` files: a list generator has one element per cluster
+(Application name, env folder, cluster) and the template is the
+Application. `bootstrap/nginx-appset.yaml` generates `nginx` (dev) and
+`prod-nginx` (prod) from `dev/nginx/` and `prod/nginx/`; the manifests
+stay per environment. Add nginx to another cluster: add an element.
+Difference from app of apps: removing an element (or deleting the
+ApplicationSet) deletes the Application but **keeps** nginx running
+(`preserveResourcesOnDeletion`); to remove nginx from a cluster, delete its
+Application in the UI with cascade. The generated Applications are
+read-only in practice: edits in the UI are reverted by the ApplicationSet
+controller, change the template instead.
 
 **Standalone example: whoami.** `dev/whoami/` has manifests but there is
 **no** `dev/whoami.yaml`, so the root app doesn't know about it. Its

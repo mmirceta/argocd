@@ -23,9 +23,10 @@ spec:
     targetRevision: main
     path: prod
     # Top-level files only: prod/<app>/ folders are read by each app's own
-    # Application, never by this one.
-    directory:
-      recurse: false
+    # Application, never by this one. Non-recursive is Argo CD's default,
+    # so there is no `directory: {recurse: false}` here: Argo CD drops that
+    # zero value from the live object, and the root app then shows
+    # OutOfSync forever.
   destination:
     server: https://kubernetes.default.svc
     namespace: argocd

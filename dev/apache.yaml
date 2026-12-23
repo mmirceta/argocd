@@ -1,0 +1,25 @@
+# apache on aks-dev-training, taken over from Flux (mmirceta/fluxcd, now
+# retired). dev/apache/ is a copy of what Flux applied (base/apache plus
+# the dev overlay's hostname), so Argo CD adopted the running objects
+# instead of recreating them: same pod, no rollout.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: apache
+  namespace: argocd
+  # Deleting this Application also deletes the apache objects (cascade).
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/mmirceta/argocd
+    targetRevision: main
+    path: dev/apache
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: apache
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

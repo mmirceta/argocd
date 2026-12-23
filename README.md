@@ -1,12 +1,15 @@
 # argocd
 
-Argo CD GitOps repo for the devops-training AKS clusters, side by side with
-Flux ([mmirceta/fluxcd](https://github.com/mmirceta/fluxcd)). Infrastructure
+Argo CD GitOps repo for the devops-training AKS clusters. It ran side by
+side with Flux ([mmirceta/fluxcd](https://github.com/mmirceta/fluxcd), now
+retired) until all apps moved here. Infrastructure
 (AKS, Gateway, cert-manager, external-dns, Argo CD itself) lives in
 [devops-training-project](https://github.com/mmirceta/devops-training-project).
 
-Argo CD and Flux must never manage the same objects. On dev, Argo CD owns
-**nginx**; Flux owns apache and Headlamp.
+Argo CD owns **nginx** (dev and prod), **apache** and **external-dns**
+(dev). nginx and apache came from Flux: their manifests here are copies of
+what Flux applied, so Argo CD adopted the running objects without a
+rollout.
 
 ## Layout (hub and spoke: app of apps per environment + ApplicationSets)
 
@@ -20,7 +23,7 @@ bootstrap/<app>-appset.yaml  ApplicationSet for an app on several clusters (read
 ```
 
 ```
-root (Terraform) ─► bootstrap/ ─┬─► dev-apps  ─► dev/*.yaml  ─► external-dns         (aks-dev-training)
+root (Terraform) ─► bootstrap/ ─┬─► dev-apps  ─► dev/*.yaml  ─► external-dns, apache (aks-dev-training)
                                 ├─► prod-apps ─► prod/*.yaml ─► (none yet)           (aks-prod-training)
                                 └─► nginx (ApplicationSet) ─┬─► nginx       ─► dev/nginx/   (aks-dev-training)
                                                             └─► prod-nginx  ─► prod/nginx/  (aks-prod-training)
@@ -29,7 +32,7 @@ root (Terraform) ─► bootstrap/ ─┬─► dev-apps  ─► dev/*.yaml  ─
 | Folder | Status |
 |---|---|
 | `bootstrap/` | `dev-apps`, `prod-apps` (app of apps), `nginx` (ApplicationSet) |
-| `dev/` | aks-dev-training: `external-dns` (app of apps), `nginx/` manifests (ApplicationSet), `whoami` (standalone) |
+| `dev/` | aks-dev-training: `external-dns`, `apache` (app of apps), `nginx/` manifests (ApplicationSet), `whoami` (standalone) |
 | `prod/` | aks-prod-training: `prod/nginx/` manifests (ApplicationSet) |
 
 Every Application object lives in the `argocd` namespace on the hub, also
@@ -72,7 +75,7 @@ deleted or Argo CD is reinstalled, and changing its settings (sync policy,
 path) is a UI click, not a PR. Delete it in the UI with "Foreground" or
 "Background" cascade to also remove its objects.
 
-Compare with Flux: there, one Kustomization applies `<env>/` and apps are
+Compared with Flux (as it was set up here): one Kustomization applied `<env>/` and apps were
 listed in `<env>/kustomization.yaml`; here every app is its own Application
 with its own sync status, history and rollback in the UI.
 

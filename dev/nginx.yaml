@@ -12,7 +12,7 @@ metadata:
   finalizers:
     - resources-finalizer.argocd.argoproj.io
 spec:
-  project: default
+  project: dev
   source:
     repoURL: https://github.com/mmirceta/argocd
     targetRevision: main

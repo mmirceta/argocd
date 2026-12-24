@@ -57,7 +57,9 @@ folder). **Remove an app:** delete `<env>/<app>.yaml`; `<env>-apps` prunes
 the Application and its resources-finalizer deletes the app's objects.
 
 **Deleting levels:** `envs` and the `<env>-apps` have **no**
-resources-finalizer on purpose. Deleting `envs` (or removing an
+resources-finalizer on purpose (`envs` sets `preserveResourcesOnDeletion`,
+otherwise the ApplicationSet controller adds the finalizer to every
+generated Application by default). Deleting `envs` (or removing an
 environment from its list) deletes `<env>-apps`, but the apps under it
 keep running. The apps themselves do have the finalizer, so deleting an
 app's Application deletes the app.

@@ -1,6 +1,8 @@
 # nginx on aks-dev-training. It came from the nginx ApplicationSet (and
-# before that from Flux); the name stays nginx, so dev-apps adopted the
-# running Application and nginx itself was never touched.
+# before that from Flux). The move (#16) did NOT go as planned: the
+# ApplicationSet's own template set the resources-finalizer, so deleting
+# the ApplicationSet cascaded and deleted nginx; dev-apps then created it
+# again from this file (new pod, same manifests).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -16,8 +18,7 @@ spec:
     targetRevision: main
     path: dev/nginx
   destination:
-    # Same form as the ApplicationSet template used (name, not server), so
-    # nothing changes on the adopted Application.
+    # in-cluster = the hub, aks-dev-training.
     name: in-cluster
     namespace: nginx
   syncPolicy:

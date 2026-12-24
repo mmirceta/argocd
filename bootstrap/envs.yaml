@@ -46,7 +46,7 @@ spec:
       # ApplicationSet (or an element) deletes <env>-apps, but the apps under
       # it keep running instead of the whole environment cascading away.
     spec:
-      project: default
+      project: platform
       source:
         repoURL: https://github.com/mmirceta/argocd
         targetRevision: main

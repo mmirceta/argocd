@@ -51,7 +51,8 @@ level syncs only the **top-level files** of its folder (not recursive), so
 the manifest folders next to them are never applied by the app of apps.
 
 **Add an app:** create `<env>/<app>/` (plain YAML; every file in it is
-applied) and `<env>/<app>.yaml` (an Application like `dev/apache.yaml`; or,
+applied) and `<env>/<app>.yaml` (an Application with `project: <env>`, like
+`dev/apache.yaml`; or,
 for a Helm chart from another repo, like `dev/external-dns.yaml`, with no
 folder). **Remove an app:** delete `<env>/<app>.yaml`; `<env>-apps` prunes
 the Application and its resources-finalizer deletes the app's objects.
@@ -66,7 +67,8 @@ app's Application deletes the app.
 
 **whoami (demo).** `dev/whoami/` has manifests but **no**
 `dev/whoami.yaml`, so nothing applies it. Adding that one file (an
-Application with `source.path: dev/whoami`, namespace `whoami`) makes
+Application with `project: dev`, `source.path: dev/whoami`, namespace
+`whoami`) makes
 `dev-apps` create it; whoami.mapko.dev then comes up through the Gateway.
 
 **History.** nginx and apache came from Flux; their manifests are copies of
@@ -79,6 +81,28 @@ Compared with Flux (as it was set up here): one Kustomization applied
 `<env>/` and apps were listed in `<env>/kustomization.yaml`; here every app
 is its own Application with its own sync status, history and rollback in
 the UI.
+
+## Projects (bootstrap/projects.yaml)
+
+Every Application belongs to an AppProject that limits what it may read,
+where it may deploy and what it may create:
+
+| Project | Applications | Sources | Destinations | Cluster-scoped |
+|---|---|---|---|---|
+| `platform` | `dev-apps`, `prod-apps` | this repo | hub, `argocd` | none (namespaced: only `Application`) |
+| `dev` | `dev/*.yaml` | this repo, external-dns Helm repo | hub, any namespace except `kube-system`, `argocd` | Namespace, ClusterRole, ClusterRoleBinding, CRD |
+| `prod` | `prod/*.yaml` | this repo | `aks-prod-training`, `nginx` only | Namespace |
+
+`platform` is separate because an Application object picks its own
+project: only the app of apps may create Application objects, and `dev`
+and `prod` may not create any Argo CD object. A prod app in a new
+namespace needs that namespace in `prod`'s destinations first (a PR on
+purpose); a new dev app usually needs nothing.
+
+Roles: Entra group `argocd-dev-developers` is `developer` on `dev`
+(everything) and `viewer` on `prod` (read-only). The SSO roles from
+Terraform still apply: `argocd-dev-admins` is admin everywhere,
+`argocd-dev-readonly` reads everything.
 
 ## Clusters
 

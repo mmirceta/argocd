@@ -1,0 +1,57 @@
+# One ApplicationSet for every environment's app of apps. The root
+# Application (Terraform, devops-training-project
+# landing-zone/k8s/dev/08-argocd) syncs bootstrap/, which holds only this
+# file; this ApplicationSet then generates <env>-apps per list element, and
+# each <env>-apps syncs the top-level files of <env>/: the Application
+# objects for that environment's apps.
+#
+#   root → bootstrap/ → envs (ApplicationSet) ─┬─► dev-apps  → dev/*.yaml  → apache, external-dns, nginx
+#                                              └─► prod-apps → prod/*.yaml → prod-nginx
+#
+# It replaced bootstrap/dev.yaml and bootstrap/prod.yaml with the same
+# generated names, so it adopted the running dev-apps and prod-apps.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: envs
+  namespace: argocd
+spec:
+  goTemplate: true
+  # A typo in a template key fails the ApplicationSet instead of rendering
+  # an empty string.
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    # One element per environment. A new environment is one more line here
+    # plus its <env>/ folder. (With a cluster generator and clusters
+    # labelled env=<name>, even this line would not be needed.)
+    - list:
+        elements:
+          - env: dev
+          - env: prod
+  template:
+    metadata:
+      name: '{{ .env }}-apps'
+      # NO resources-finalizer on purpose: deleting this ApplicationSet (or
+      # an element) deletes <env>-apps, but the apps under it keep running
+      # instead of the whole environment cascading away.
+    spec:
+      project: default
+      source:
+        repoURL: https://github.com/mmirceta/argocd
+        targetRevision: main
+        # dev/ or prod/: top-level files only (Application manifests); the
+        # <env>/<app>/ folders are read by each app's own Application.
+        # Non-recursive is Argo CD's default, so no directory.recurse here
+        # (Argo CD drops that zero value and would show OutOfSync forever).
+        path: '{{ .env }}'
+      destination:
+        # ALWAYS the hub, also for prod: what <env>-apps creates are
+        # Application objects, and those live where Argo CD runs. Only the
+        # apps under it target their cluster (prod: destination.name
+        # aks-prod-training).
+        server: https://kubernetes.default.svc
+        namespace: argocd
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true

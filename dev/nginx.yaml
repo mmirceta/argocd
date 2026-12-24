@@ -1,0 +1,28 @@
+# nginx on aks-dev-training. It came from the nginx ApplicationSet (and
+# before that from Flux); the name stays nginx, so dev-apps adopted the
+# running Application and nginx itself was never touched.
+#
+# No resources-finalizer YET, on purpose: during the move the
+# ApplicationSet deletes its Application of the same name, and a finalizer
+# here would turn that delete into a cascade that removes nginx. It is
+# added back in the next change, once the ApplicationSet is gone.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: nginx
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/mmirceta/argocd
+    targetRevision: main
+    path: dev/nginx
+  destination:
+    # Same form as the ApplicationSet template used (name, not server), so
+    # nothing changes on the adopted Application.
+    name: in-cluster
+    namespace: nginx
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

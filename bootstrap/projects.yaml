@@ -1,0 +1,115 @@
+# AppProjects: what each group of Applications may read, where it may
+# deploy, what it may create and who may do what. The root Application
+# (Terraform) syncs bootstrap/, so it creates these next to the envs
+# ApplicationSet; sync-wave -1 creates them before anything that uses them.
+#
+#   platform → envs-generated dev-apps, prod-apps (create Application objects)
+#   dev      → apps on aks-dev-training  (dev/*.yaml)
+#   prod     → apps on aks-prod-training (prod/*.yaml)
+#
+# platform is separate on purpose: an Application object picks its own
+# project, so whoever may create Application objects could create one in
+# any project. Only the app of apps (admins, via git) get that right; dev
+# and prod may not create Application objects at all.
+#
+# Group IDs are Entra ID object IDs (the groups claim carries IDs, not
+# names); the built-in admin/readonly roles from SSO (Terraform,
+# modules/k8s/argocd policy.csv) still apply on top of these roles.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: platform
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  description: App of apps (<env>-apps); they only create Application objects on the hub
+  sourceRepos:
+    - https://github.com/mmirceta/argocd
+  destinations:
+    # The envs template uses server, not name.
+    - server: https://kubernetes.default.svc
+      namespace: argocd
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - group: argoproj.io
+      kind: Application
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: dev
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  description: Apps on aks-dev-training (dev/*.yaml)
+  sourceRepos:
+    - https://github.com/mmirceta/argocd
+    - https://kubernetes-sigs.github.io/external-dns
+  destinations:
+    # Any namespace on the hub except the system and Argo CD ones. Both
+    # forms, because dev Applications use server or name (nginx: in-cluster).
+    - server: https://kubernetes.default.svc
+      namespace: '*'
+    - name: in-cluster
+      namespace: '*'
+    - server: https://kubernetes.default.svc
+      namespace: '!kube-system'
+    - server: https://kubernetes.default.svc
+      namespace: '!argocd'
+    - name: in-cluster
+      namespace: '!kube-system'
+    - name: in-cluster
+      namespace: '!argocd'
+  clusterResourceWhitelist:
+    - group: ''
+      kind: Namespace
+    # external-dns chart: RBAC for reading HTTPRoutes and its DNSEndpoint CRD.
+    - group: rbac.authorization.k8s.io
+      kind: ClusterRole
+    - group: rbac.authorization.k8s.io
+      kind: ClusterRoleBinding
+    - group: apiextensions.k8s.io
+      kind: CustomResourceDefinition
+  namespaceResourceBlacklist:
+    # Apps never create Argo CD objects (that is what platform is for).
+    - group: argoproj.io
+      kind: '*'
+  roles:
+    - name: developer
+      description: Full control over dev apps (sync, rollback, delete, ...)
+      groups:
+        - 584ce039-0a7c-4c89-969b-26d22341ac07 # argocd-dev-developers
+      policies:
+        - p, proj:dev:developer, applications, *, dev/*, allow
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: prod
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  description: Apps on aks-prod-training (prod/*.yaml)
+  sourceRepos:
+    - https://github.com/mmirceta/argocd
+  destinations:
+    # Only what prod really runs; a new prod app adds its namespace here,
+    # in a PR, on purpose.
+    - name: aks-prod-training
+      namespace: nginx
+  clusterResourceWhitelist:
+    - group: ''
+      kind: Namespace
+  namespaceResourceBlacklist:
+    - group: argoproj.io
+      kind: '*'
+  roles:
+    - name: viewer
+      description: Read-only on prod apps
+      groups:
+        - 584ce039-0a7c-4c89-969b-26d22341ac07 # argocd-dev-developers
+      policies:
+        - p, proj:prod:viewer, applications, get, prod/*, allow

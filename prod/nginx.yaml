@@ -1,0 +1,27 @@
+# nginx on aks-prod-training (the spoke). The Application object lives on
+# the hub like every other one, so its name carries the prod- prefix;
+# destination.name sends nginx to the prod cluster (registered by
+# Terraform, devops-training-project landing-zone/k8s/dev/08-argocd).
+#
+# No resources-finalizer YET, on purpose: during the move the
+# ApplicationSet deletes its Application of the same name, and a finalizer
+# here would turn that delete into a cascade that removes nginx. It is
+# added back in the next change, once the ApplicationSet is gone.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: prod-nginx
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/mmirceta/argocd
+    targetRevision: main
+    path: prod/nginx
+  destination:
+    name: aks-prod-training
+    namespace: nginx
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

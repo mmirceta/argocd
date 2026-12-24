@@ -20,6 +20,7 @@ bootstrap/<env>.yaml    App of apps for one environment (read by the root app)
 bootstrap/<app>-appset.yaml  ApplicationSet for an app on several clusters (read by the root app)
 <env>/<app>.yaml        Argo CD Application for one app (read by <env>-apps)
 <env>/<app>/            That app's manifests (read only by its Application)
+examples/               Examples only, read by nothing
 ```
 
 ```
@@ -78,6 +79,15 @@ path) is a UI click, not a PR. Delete it in the UI with "Foreground" or
 Compared with Flux (as it was set up here): one Kustomization applied `<env>/` and apps were
 listed in `<env>/kustomization.yaml`; here every app is its own Application
 with its own sync status, history and rollback in the UI.
+
+**Example: ApplicationSet that generates app of apps.**
+`examples/envs-appset.yaml` (not applied, nothing reads `examples/`) shows
+that one ApplicationSet could replace `bootstrap/dev.yaml` and
+`bootstrap/prod.yaml`, generating `dev-apps` and `prod-apps` from a list of
+environments. Its destination is always the hub (it creates Application
+objects) and it has no resources-finalizer, so deleting it would not
+cascade through whole environments. Moving to it needs the same
+prune-off migration as nginx (argocd#10 → #12).
 
 ## Clusters
 
